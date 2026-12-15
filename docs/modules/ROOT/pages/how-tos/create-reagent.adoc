@@ -17,6 +17,10 @@ transmuter transmute \
 The upstream chart is added as a dependency with the alias `service` in `Chart.yaml`.
 The new reagent ships a pre-seeded `values.yaml` that wires up the framework's operators, see xref:ferment::explanations/values.adoc[The reagent's values.yaml].
 
+`--vendor` is optional and defaults to `vshn`.
+It is written to `Chart.yaml` as the annotation `crd.bundle.helmetica.io/vendor` and prefixes the chart name in the reagent's API group, so a reagent named `redis` is ordered as `v0.vshnredis.helmetica-bundles.io`.
+Pass `--vendor ""` for a reagent without a vendor.
+
 `--ferment-url` is optional and defaults to `oci://ghcr.io/helmetica-framework/ferment`.
 A ferment URL without a tag resolves to the latest available version.
 

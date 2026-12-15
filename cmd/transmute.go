@@ -7,10 +7,14 @@ import (
 	"github.com/helmetica-framework/transmuter/pkg/transmute"
 )
 
-const defaultFermentURL = "oci://ghcr.io/helmetica-framework/ferment"
+const (
+	defaultFermentURL = "oci://ghcr.io/helmetica-framework/ferment"
+	defaultVendor     = "vshn"
+)
 
 func init() {
 	transmuteCmd.Flags().String("name", "", "name of the resulting reagent")
+	transmuteCmd.Flags().String("vendor", defaultVendor, "who manages the reagent; prefixes the chart name in the API group (v0.vshnredis). Empty for none")
 	transmuteCmd.Flags().String("ferment-url", defaultFermentURL, "URL or path of the ferment to use as scaffold. Without a tag the latest available version is used.")
 	transmuteCmd.Flags().String("prima-materia-url", "", "repository URL of the prima materia chart")
 	transmuteCmd.Flags().String("prima-materia-version", "", "version of the prima materia chart")
@@ -34,6 +38,7 @@ func runTransmute(cmd *cobra.Command, _ []string) error {
 
 	return transmute.Transmute(
 		viper.GetString("name"),
+		viper.GetString("vendor"),
 		viper.GetString("ferment-url"),
 		viper.GetString("prima-materia-url"),
 		viper.GetString("prima-materia-version"),
