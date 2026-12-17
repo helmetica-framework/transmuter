@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,8 +17,21 @@ import (
 	"helm.sh/helm/v4/pkg/registry"
 )
 
-// Transmute transmutes a prima materia into a valid reagent.
-func Transmute(name, fermentURL, primaMateriaURL, primaMateriaVersion string) error {
+// VendorAnnotation names who manages a reagent. Its value prefixes the chart
+// name in the API group: a chart named redis with vendor vshn is ordered as
+// v0.vshnredis.
+const VendorAnnotation = "crd.bundle.helmetica.io/vendor"
+
+// vendorPattern keeps the vendor a valid part of a DNS label.
+var vendorPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// Transmute transmutes a prima materia into a valid reagent. An empty vendor
+// leaves the reagent without a vendor annotation.
+func Transmute(name, vendor, fermentURL, primaMateriaURL, primaMateriaVersion string) error {
+	if vendor != "" && !vendorPattern.MatchString(vendor) {
+		return fmt.Errorf("vendor %q: only lowercase letters, digits and inner dashes are allowed", vendor)
+	}
+
 	slog.Info("transmutation starting")
 
 	chartDir := fermentURL
@@ -40,7 +55,7 @@ func Transmute(name, fermentURL, primaMateriaURL, primaMateriaVersion string) er
 		return fmt.Errorf("ferment not a valid helm chart: %w", err)
 	}
 
-	metadata, err := reagentMetadata(ferment.Metadata, name, primaMateria)
+	metadata, err := reagentMetadata(ferment.Metadata, name, vendor, primaMateria)
 	if err != nil {
 		return err
 	}
@@ -81,7 +96,8 @@ func Transmute(name, fermentURL, primaMateriaURL, primaMateriaVersion string) er
 // materia added to its dependencies. Everything else the ferment declares carries over,
 // so a library chart it depends on reaches the reagent without the transmuter knowing
 // what it is called. Description and appVersion are the ferment's own and are dropped.
-func reagentMetadata(ferment *chart.Metadata, name string, primaMateria *chart.Dependency) (*chart.Metadata, error) {
+// The vendor annotation is set to vendor, or removed when vendor is empty.
+func reagentMetadata(ferment *chart.Metadata, name, vendor string, primaMateria *chart.Dependency) (*chart.Metadata, error) {
 	if ferment == nil {
 		return nil, fmt.Errorf("ferment has no metadata")
 	}
@@ -94,6 +110,16 @@ func reagentMetadata(ferment *chart.Metadata, name string, primaMateria *chart.D
 	metadata.Description = ""
 	metadata.AppVersion = ""
 	metadata.Dependencies = append(slices.Clone(ferment.Dependencies), primaMateria)
+
+	metadata.Annotations = maps.Clone(ferment.Annotations)
+	if vendor != "" {
+		if metadata.Annotations == nil {
+			metadata.Annotations = map[string]string{}
+		}
+		metadata.Annotations[VendorAnnotation] = vendor
+	} else {
+		delete(metadata.Annotations, VendorAnnotation)
+	}
 
 	return &metadata, nil
 }

@@ -143,7 +143,7 @@ func Test_reagentMetadata(t *testing.T) {
 			Name:         "ferment",
 			Version:      "0.1.0",
 			Dependencies: []*chart.Dependency{azoth},
-		}, "myreagent", primaMateria)
+		}, "myreagent", "", primaMateria)
 		require.NoError(t, err)
 
 		assert.Equal(t, []*chart.Dependency{azoth, primaMateria}, got.Dependencies)
@@ -155,7 +155,7 @@ func Test_reagentMetadata(t *testing.T) {
 			Version:    "0.1.0",
 			Type:       "application",
 			APIVersion: "v2",
-		}, "myreagent", primaMateria)
+		}, "myreagent", "", primaMateria)
 		require.NoError(t, err)
 
 		assert.Equal(t, "myreagent", got.Name)
@@ -173,7 +173,7 @@ func Test_reagentMetadata(t *testing.T) {
 			Version:     "0.1.0",
 			Description: "A starter chart for helmetica transmuter charts",
 			AppVersion:  "1.16.0",
-		}, "myreagent", primaMateria)
+		}, "myreagent", "", primaMateria)
 		require.NoError(t, err)
 
 		assert.Empty(t, got.Description)
@@ -187,10 +187,32 @@ func Test_reagentMetadata(t *testing.T) {
 			Name:        "ferment",
 			Version:     "0.1.0",
 			Annotations: map[string]string{"crd.bundle.helmetica.io/kind": "Instance"},
-		}, "myreagent", primaMateria)
+		}, "myreagent", "", primaMateria)
 		require.NoError(t, err)
 
 		assert.Equal(t, map[string]string{"crd.bundle.helmetica.io/kind": "Instance"}, got.Annotations)
+	})
+
+	t.Run("the vendor is set as annotation", func(t *testing.T) {
+		got, err := reagentMetadata(&chart.Metadata{
+			Name:        "ferment",
+			Version:     "0.1.0",
+			Annotations: map[string]string{VendorAnnotation: "other", "crd.bundle.helmetica.io/kind": "Instance"},
+		}, "myreagent", "vshn", primaMateria)
+		require.NoError(t, err)
+
+		assert.Equal(t, map[string]string{VendorAnnotation: "vshn", "crd.bundle.helmetica.io/kind": "Instance"}, got.Annotations)
+	})
+
+	t.Run("an empty vendor removes the ferment's", func(t *testing.T) {
+		got, err := reagentMetadata(&chart.Metadata{
+			Name:        "ferment",
+			Version:     "0.1.0",
+			Annotations: map[string]string{VendorAnnotation: "vshn"},
+		}, "myreagent", "", primaMateria)
+		require.NoError(t, err)
+
+		assert.NotContains(t, got.Annotations, VendorAnnotation)
 	})
 
 	t.Run("the ferment's own metadata is left alone", func(t *testing.T) {
@@ -198,32 +220,42 @@ func Test_reagentMetadata(t *testing.T) {
 			Name:         "ferment",
 			Version:      "0.1.0",
 			Dependencies: []*chart.Dependency{{Name: "azoth", Version: "0.1.0"}},
+			Annotations:  map[string]string{},
 		}
 
-		_, err := reagentMetadata(ferment, "myreagent", primaMateria)
+		_, err := reagentMetadata(ferment, "myreagent", "vshn", primaMateria)
 		require.NoError(t, err)
 
 		assert.Equal(t, "ferment", ferment.Name)
 		assert.Len(t, ferment.Dependencies, 1)
+		assert.Empty(t, ferment.Annotations)
 	})
 
 	t.Run("a ferment without metadata is an error", func(t *testing.T) {
-		_, err := reagentMetadata(nil, "myreagent", primaMateria)
+		_, err := reagentMetadata(nil, "myreagent", "", primaMateria)
 		require.Error(t, err)
 	})
+}
+
+func Test_TransmuteInvalidVendor(t *testing.T) {
+	for _, vendor := range []string{"VSHN", "vshn.ch", "-vshn", "vshn_"} {
+		err := Transmute("myreagent", vendor, "unused", "https://charts.appcat.ch/vshnpostgresql", "0.8.0")
+		assert.ErrorContains(t, err, "vendor", vendor)
+	}
 }
 
 func Test_Transmute(t *testing.T) {
 	ferment := writeFerment(t)
 	t.Chdir(t.TempDir())
 
-	err := Transmute("myreagent", ferment, "https://charts.appcat.ch/vshnpostgresql", "0.8.0")
+	err := Transmute("myreagent", "vshn", ferment, "https://charts.appcat.ch/vshnpostgresql", "0.8.0")
 	require.NoError(t, err)
 
 	reagent, err := loadChart("myreagent")
 	require.NoError(t, err)
 
 	assert.Equal(t, "myreagent", reagent.Name())
+	assert.Equal(t, "vshn", reagent.Metadata.Annotations[VendorAnnotation])
 
 	var deps []string
 	for _, dep := range reagent.Metadata.Dependencies {
